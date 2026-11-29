@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>BDT - Deslocamento de Veículo</title>
+<style>
+:root{--c:#1d3b6e;--bg:#f4f6fa;--tx:#1a1a1a;--bd:#9aa5b8;--card:#fff}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:#111827;--tx:#e5e7eb;--bd:#4b5563;--card:#1f2937;--c:#7aa7ff}}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,sans-serif;background:var(--bg);color:var(--tx);padding:12px;padding-bottom:40px}
+h1{font-size:18px;margin:8px 0 12px}
+h2{font-size:15px;margin:16px 0 8px;color:var(--c)}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:12px;margin-bottom:12px}
+label{display:block;font-size:12px;margin-top:8px}
+input{width:100%;padding:9px;font-size:16px;border:1px solid var(--bd);border-radius:6px;background:var(--bg);color:var(--tx);margin-top:3px}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.servs{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-top:6px}
+.serv{padding:14px 8px;font-size:15px;border:1px solid var(--c);border-radius:8px;background:transparent;color:var(--c);margin:0}
+.serv.on{background:var(--c);color:#fff}
+button{padding:11px 14px;font-size:15px;border:0;border-radius:8px;background:var(--c);color:#fff;margin:6px 6px 0 0}
+button.sec{background:transparent;color:var(--c);border:1px solid var(--c)}
+button.del{background:#b91c1c}
+.trip{border-left:4px solid var(--c);font-size:14px}
+.km{font-weight:bold;color:var(--c)}
+.tot{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;text-align:center;font-size:12px}
+.tot b{display:block;font-size:18px}
+.aviso{font-size:12px;opacity:.8}
+input[readonly]{opacity:.55;cursor:not-allowed}
+#print{display:none}
+@media print{
+  @page{size:A4 landscape;margin:8mm}
+  body *{visibility:hidden}
+  #print,#print *{visibility:visible}
+  #print{display:block;position:absolute;left:0;top:0;width:100%;font-family:Arial,sans-serif;font-size:9pt;color:#000;background:#fff}
+  #print table{width:100%;border-collapse:collapse}
+  #print td,#print th{border:1px solid #000;padding:2px 3px;text-align:center}
+  #print h3{margin:0 0 4px;font-size:11pt;text-align:center}
+}
+</style>
+</head>
+<body>
+
+<h1>Deslocamento de Veículo (BDT)</h1>
+
+<div class="card">
+  <h2 style="margin-top:0">Cabeçalho</h2>
+  <label>Unidade (cidade do polo)<input id="c_unidade" oninput="saveCab()"></label>
+  <label>Mês<input id="c_mes" placeholder="ex: Novembro/2026" oninput="saveCab()"></label>
+  <div class="row">
+    <label>Veículo<input id="c_veiculo" oninput="saveCab()"></label>
+    <label>Placa<input id="c_placa" oninput="saveCab()"></label>
+  </div>
+  <div class="row">
+    <label>Motorista<input id="c_motorista" oninput="saveCab()"></label>
+    <label>CPF<input id="c_cpf" oninput="saveCab()"></label>
+  </div>
+</div>
+
+<div class="card">
+  <h2 style="margin-top:0" id="tituloForm">Nova viagem</h2>
+  <button class="sec" onclick="voltaDaUltima()">Preencher volta da última viagem</button>
+  <div class="row">
+    <label>Data<input type="date" id="f_data"></label>
+    <label>Nº ficha de autorização<input id="f_ficha"></label>
+  </div>
+  <label>Origem<input id="f_origem" list="rotas" autocomplete="off" placeholder="Digite para ver sugestões"></label>
+  <datalist id="rotas"></datalist>
+  <div class="row">
+    <label>Hora inicial<input type="time" id="f_hi"></label>
+    <label>Hodômetro inicial<input type="number" id="f_hodi" inputmode="numeric"></label>
+  </div>
+  <label>Destino<input id="f_destino" list="rotas" autocomplete="off" placeholder="Digite para ver sugestões"></label>
+  <div class="row">
+    <label>Hora final<input type="time" id="f_hf"></label>
+    <label>Hodômetro final<input type="number" id="f_hodf" inputmode="numeric"></label>
+  </div>
+  <h2>Serviço deste trajeto (escolha um; toque de novo para desmarcar)</h2>
+  <div class="servs" id="servs"></div>
+  <div>
+    <button class="sec" onclick="zerarServicos()">Zerar serviços</button>
+  </div>
+  <div>
+    <button onclick="salvarViagem()">Salvar viagem</button>
+    <button class="sec" onclick="limparForm(false)">Limpar campos</button>
+  </div>
+</div>
+
+<h2>Viagens do mês</h2>
+<div id="lista"></div>
+
+<div class="card">
+  <h2 style="margin-top:0">Totais do mês</h2>
+  <div class="tot" id="totais"></div>
+</div>
+
+<div class="card">
+  <button onclick="imprimir()">Imprimir / Salvar PDF</button>
+  <button class="sec" onclick="novoMes()">Começar novo mês</button>
+  <p class="aviso">Os dados ficam salvos só neste aparelho e navegador. O botão gera um arquivo PDF para salvar ou imprimir.</p>
+</div>
+
+<div id="print"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script>
+const KEY = 'bdt-sesai-v2';
+const TIPOS = [['rem','Remoção'],['exa','Exame'],['adm','ADM'],['per','Perícia'],['con','Consulta'],['atd','ATD Área'],['out','Outros']];
+let st = { cab: { unidade: 'Barra do Corda', mes: '', veiculo: '', placa: '', motorista: '', cpf: '' }, viagens: [], rotas: [] };
+let editIdx = -1;
+let qAtual = zerado();
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function zerado() { const q = {}; TIPOS.forEach(([k]) => q[k] = 0); return q; }
+
+function carregar() {
+  try {
+    const s = localStorage.getItem(KEY);
+    if (s) { const d = JSON.parse(s); st.cab = Object.assign(st.cab, d.cab || {}); st.viagens = d.viagens || []; st.rotas = d.rotas || []; }
+  } catch (e) {}
+}
+function gravar() {
+  try { localStorage.setItem(KEY, JSON.stringify(st)); }
+  catch (e) { alert('Não foi possível salvar neste aparelho.'); }
+}
+function preencherCabecalho() {
+  for (const k of Object.keys(st.cab)) $('c_' + k).value = st.cab[k];
+}
+function saveCab() {
+  for (const k of Object.keys(st.cab)) st.cab[k] = $('c_' + k).value;
+  gravar();
+}
+
+function kmViagem(v) {
+  if (v.hodi === '' || v.hodf === '' || v.hodi == null || v.hodf == null) return '';
+  return (+v.hodf) - (+v.hodi);
+}
+function resumoQ(q) {
+  return TIPOS.filter(([k]) => q[k] > 0).map(([k, n]) => n + ' ' + q[k]).join(', ');
+}
+function dataBR(d) {
+  if (!d) return '';
+  const [a, m, dia] = d.split('-');
+  return dia + '/' + m + '/' + a;
+}
+
+function desenharServicos() {
+  $('servs').innerHTML = TIPOS.map(([k, n]) =>
+    '<button class="serv' + (qAtual[k] > 0 ? ' on' : '') + '" onclick="somarServico(\'' + k + '\')">' +
+    esc(n) + ' ' + qAtual[k] + '</button>').join('');
+}
+function somarServico(k) { const ativo = qAtual[k] > 0; qAtual = zerado(); if (!ativo) qAtual[k] = 1; desenharServicos(); }
+function zerarServicos() { qAtual = zerado(); desenharServicos(); }
+
+function salvarViagem() {
+  const v = {
+    data: $('f_data').value,
+    ficha: $('f_ficha').value.trim(),
+    origem: $('f_origem').value.trim(),
+    hi: $('f_hi').value,
+    hodi: $('f_hodi').value,
+    destino: $('f_destino').value.trim(),
+    hf: $('f_hf').value,
+    hodf: $('f_hodf').value,
+    q: Object.assign({}, qAtual)
+  };
+  if (!v.data || !v.origem || !v.destino) { alert('Preencha data, origem e destino.'); return; }
+  for (const lugar of [v.origem, v.destino]) {
+    if (!st.rotas.some(r => r.toLowerCase() === lugar.toLowerCase())) st.rotas.push(lugar);
+  }
+  if (editIdx >= 0) { st.viagens[editIdx] = v; editIdx = -1; }
+  else st.viagens.push(v);
+  gravar();
+  limparForm(true);
+  render();
+}
+
+function limparForm(manterData) {
+  const data = manterData ? $('f_data').value : '';
+  const ficha = manterData ? $('f_ficha').value : '';
+  ['f_origem','f_destino','f_hi','f_hodi','f_hf','f_hodf'].forEach(id => $(id).value = '');
+  $('f_ficha').value = ficha;
+  $('f_data').value = data;
+  $('f_hodi').readOnly = false;
+  qAtual = zerado();
+  editIdx = -1;
+  $('tituloForm').textContent = 'Nova viagem';
+  desenharServicos();
+}
+
+// Preenche o formulário com a volta de uma viagem: origem e destino trocados,
+// hodômetro inicial igual ao final da ida. Você só informa horários, serviços e ficha.
+function preencherVolta(v) {
+  editIdx = -1;
+  $('f_data').value = v.data;
+  $('f_ficha').value = v.ficha || '';
+  $('f_origem').value = v.destino;
+  $('f_destino').value = '';
+  $('f_hi').value = '';
+  $('f_hodi').value = v.hodf;
+  $('f_hodi').readOnly = true;
+  $('f_hf').value = '';
+  $('f_hodf').value = '';
+  qAtual = zerado();
+  $('tituloForm').textContent = 'Nova viagem (volta)';
+  desenharServicos();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+function voltaDaUltima() {
+  if (!st.viagens.length) { alert('Ainda não há viagem cadastrada neste mês.'); return; }
+  preencherVolta(st.viagens[st.viagens.length - 1]);
+}
+function voltar(i) { preencherVolta(st.viagens[i]); }
+
+function editar(i) {
+  const v = st.viagens[i];
+  editIdx = i;
+  $('f_data').value = v.data; $('f_ficha').value = v.ficha;
+  $('f_origem').value = v.origem; $('f_destino').value = v.destino;
+  $('f_hi').value = v.hi; $('f_hodi').value = v.hodi;
+  $('f_hodi').readOnly = false;
+  $('f_hf').value = v.hf; $('f_hodf').value = v.hodf;
+  qAtual = Object.assign(zerado(), v.q);
+  $('tituloForm').textContent = 'Editando viagem ' + (i + 1);
+  desenharServicos();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function excluir(i) {
+  if (!confirm('Excluir esta viagem?')) return;
+  st.viagens.splice(i, 1);
+  gravar();
+  render();
+}
+
+function novoMes() {
+  if (!confirm('Apagar todas as viagens deste mês? Confirme só se já imprimiu ou salvou o PDF.')) return;
+  st.viagens = [];
+  st.cab.mes = '';
+  $('c_mes').value = '';
+  gravar();
+  render();
+}
+
+function render() {
+  $('rotas').innerHTML = st.rotas.map(r => '<option value="' + esc(r) + '">').join('');
+  $('lista').innerHTML = st.viagens.length ? st.viagens.map((v, i) => {
+    const km = kmViagem(v);
+    return '<div class="card trip"><b>' + esc(dataBR(v.data)) + ' · ' + esc(v.origem) + ' → ' + esc(v.destino) + '</b><br>' +
+      esc(v.hi) + ' às ' + esc(v.hf) + ' · Hodômetro ' + esc(v.hodi) + ' → ' + esc(v.hodf) +
+      ' = <span class="km">' + (km === '' ? '—' : km + ' km') + '</span><br>' +
+      'Serviços: ' + esc(resumoQ(v.q) || 'nenhum') + '<br>' +
+      '<button class="sec" onclick="editar(' + i + ')">Editar</button>' +
+      '<button class="sec" onclick="voltar(' + i + ')">Fazer volta</button>' +
+      '<button class="del" onclick="excluir(' + i + ')">Excluir</button></div>';
+  }).join('') : '<p class="aviso">Nenhuma viagem registrada neste mês.</p>';
+
+  const tot = { km: 0 };
+  TIPOS.forEach(([k]) => tot[k] = 0);
+  st.viagens.forEach(v => {
+    const km = kmViagem(v);
+    if (km !== '') tot.km += km;
+    TIPOS.forEach(([k]) => tot[k] += v.q[k] || 0);
+  });
+  $('totais').innerHTML = TIPOS.map(([k, n]) => '<div>' + n + '<b>' + tot[k] + '</b></div>').join('') +
+    '<div>Km total<b>' + tot.km + '</b></div>';
+}
+
+async function imprimir() {
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+  const c = st.cab;
+  const cols = [['Data',20],['Nº Ficha',22],['Tipo de serviço',44],['Origem',42],['Hora ini.',18],['Hod. ini.',20],['Destino',42],['Hora fim',18],['Hod. fim',20],['Km',14],['Assinatura',17]];
+  const X0 = 10;
+  let y = 12;
+  const cabecalho = () => {
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(11);
+    doc.text(('FORMULÁRIO DE DESLOCAMENTO DE VEÍCULO DA UNIDADE ' + (c.unidade || '') + ' · ' + (c.mes || '')).toUpperCase(), 148.5, y, { align: 'center' });
+    y += 6;
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5);
+    doc.text('Veículo: ' + (c.veiculo || '') + '     Placa: ' + (c.placa || '') + '     Motorista: ' + (c.motorista || '') + '     CPF: ' + (c.cpf || ''), X0, y);
+    y += 5;
+    let x = X0;
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(7.5);
+    cols.forEach(([n, w]) => { doc.rect(x, y, w, 7); doc.text(n, x + w / 2, y + 4.5, { align: 'center' }); x += w; });
+    y += 7;
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5);
+  };
+  cabecalho();
+  for (const v of st.viagens) {
+    const km = kmViagem(v);
+    const vals = [dataBR(v.data), v.ficha || '', resumoQ(v.q), v.origem || '', v.hi || '', v.hodi ?? '', v.destino || '', v.hf || '', v.hodf ?? '', km === '' ? '' : String(km), ''];
+    const linhas = vals.map((t, i) => doc.splitTextToSize(String(t), cols[i][1] - 2));
+    const h = Math.max(6, Math.max(...linhas.map(l => l.length)) * 3.2 + 2);
+    if (y + h > 190) { doc.addPage(); y = 12; cabecalho(); }
+    let x = X0;
+    cols.forEach(([, w], i) => { doc.rect(x, y, w, h); doc.text(linhas[i], x + w / 2, y + 3.5, { align: 'center' }); x += w; });
+    y += h;
+  }
+  const tot = {};
+  TIPOS.forEach(([k]) => tot[k] = 0);
+  st.viagens.forEach(v => TIPOS.forEach(([k]) => tot[k] += v.q[k] || 0));
+  const kmTotal = st.viagens.reduce((s, v) => s + (kmViagem(v) === '' ? 0 : kmViagem(v)), 0);
+  if (y + 24 > 190) { doc.addPage(); y = 12; }
+  y += 6;
+  const colW = 277 / (TIPOS.length + 1);
+  doc.setFont('helvetica', 'bold'); doc.setFontSize(7.5);
+  [...TIPOS.map(([, n]) => n), 'Km total'].forEach((n, i) => { doc.rect(X0 + i * colW, y, colW, 6); doc.text(n, X0 + i * colW + colW / 2, y + 4, { align: 'center' }); });
+  y += 6;
+  doc.setFont('helvetica', 'normal');
+  [...TIPOS.map(([k]) => tot[k]), kmTotal].forEach((n, i) => { doc.rect(X0 + i * colW, y, colW, 6); doc.text(String(n), X0 + i * colW + colW / 2, y + 4, { align: 'center' }); });
+  y += 14;
+  doc.setFontSize(8.5);
+  doc.text('Visto do Chefe do Setor de Transporte / RT: ______________________     Data: ___/___/______', X0, y);
+  const nome = 'BDT-' + (c.mes || 'mes').replace(/\W+/g, '_') + '.pdf';
+  let dl = null;
+  try { dl = window.claude ? await window.claude.use('downloads') : null; } catch (e) { dl = null; }
+  if (dl) {
+    try {
+      await dl.save({ filename: nome, data: doc.output('blob') });
+      alert('PDF salvo. Abra o arquivo na pasta de Downloads ou Arquivos do celular.');
+      return;
+    } catch (e) {}
+  }
+  doc.save(nome);
+}
+
+carregar();
+preencherCabecalho();
+desenharServicos();
+render();
+</script>
+</body>
+</html>

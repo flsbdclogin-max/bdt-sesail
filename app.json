@@ -1,0 +1,10 @@
+{
+  "expo": {
+    "name": "BDT Deslocamento",
+    "slug": "bdt-sesai",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "platforms": ["android"],
+    "android": { "package": "br.gov.sesai.bdt", "versionCode": 1 }
+  }
+}
